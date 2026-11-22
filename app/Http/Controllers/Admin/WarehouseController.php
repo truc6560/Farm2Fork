@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\KhoLanh;
 use App\Models\TaiKhoanHeThong;
+use App\Models\ThietBiIot;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,22 @@ use Illuminate\View\View;
 
 class WarehouseController extends Controller
 {
+    public function updateSensorStatus(Request $request, int $id, int $sensorId): RedirectResponse
+    {
+        $warehouse = KhoLanh::findOrFail($id);
+        $sensor = $warehouse->thietBiIot()->findOrFail($sensorId);
+        $validated = $request->validate([
+            'trang_thai' => ['required', 'string', Rule::in(array_keys(ThietBiIot::TRANG_THAI_LABELS))],
+        ], [
+            'trang_thai.required' => 'Vui lòng chọn trạng thái cảm biến.',
+            'trang_thai.in' => 'Trạng thái cảm biến không hợp lệ.',
+        ]);
+        $sensor->update(['trang_thai' => $validated['trang_thai']]);
+
+        return redirect()->route('admin.warehouses.edit', $id)
+            ->with('status', 'Đã cập nhật cảm biến '.$sensor->ma_thiet_bi.': '.ThietBiIot::TRANG_THAI_LABELS[$sensor->trang_thai].'.');
+    }
+
     /**
      * Display a listing of cold storage warehouses.
      */

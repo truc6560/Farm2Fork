@@ -183,12 +183,13 @@
                         Cảm Biến IoT Gắn Tại Kho Này
                     </h2>
                     <p class="text-xs text-stone-500 mt-0.5">{{ $warehouse->thietBiIot->count() }} thiết bị đo đạc nhiệt độ/độ ẩm</p>
+                    <p class="text-xs text-stone-500 mt-1">Thiết bị bảo trì hoặc ngừng hoạt động không tiếp nhận số đo mới. Bật lại thiết bị không tự đóng cảnh báo đã phát sinh.</p>
                 </div>
             </div>
 
             <div class="space-y-2.5 text-xs">
                 @forelse($warehouse->thietBiIot as $sensor)
-                    <div class="p-3 rounded-lg border border-stone-200 bg-stone-50 flex items-start justify-between gap-3">
+                    <div class="p-3 rounded-lg border border-stone-200 bg-stone-50 flex flex-col sm:flex-row items-start justify-between gap-3">
                         <div class="space-y-0.5">
                             <div class="font-mono font-bold text-stone-900">{{ $sensor->ma_thiet_bi }}</div>
                             <div class="text-stone-600">{{ $sensor->loai_thiet_bi }}</div>
@@ -203,10 +204,21 @@
                                 <div class="text-stone-400 italic text-[11px] mt-1">Chưa có tín hiệu đo</div>
                             @endif
                         </div>
-                        <div>
+                        <div class="space-y-2 shrink-0">
                             <span class="f2f-badge {{ $sensor->trang_thai === 'HOAT_DONG' ? 'f2f-badge-success' : 'f2f-badge-neutral' }} text-[11px]">
-                                {{ $sensor->trang_thai }}
+                                {{ \App\Models\ThietBiIot::TRANG_THAI_LABELS[$sensor->trang_thai] ?? $sensor->trang_thai }}
                             </span>
+                            <form method="POST" action="{{ route('admin.warehouses.sensors.status', [$warehouse->kho_lanh_id, $sensor->thiet_bi_id]) }}" class="space-y-2">
+                                @csrf
+                                @method('PATCH')
+                                <label for="sensor-status-{{ $sensor->thiet_bi_id }}" class="block text-xs text-stone-600">Trạng thái thiết bị</label>
+                                <select id="sensor-status-{{ $sensor->thiet_bi_id }}" name="trang_thai" class="f2f-select text-xs w-full" required>
+                                    @foreach(\App\Models\ThietBiIot::TRANG_THAI_LABELS as $code => $label)
+                                        <option value="{{ $code }}" @selected($sensor->trang_thai === $code)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="f2f-btn-primary text-xs">Lưu trạng thái</button>
+                            </form>
                         </div>
                     </div>
                 @empty

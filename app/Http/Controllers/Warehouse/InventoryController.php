@@ -7,6 +7,7 @@ use App\Models\DonViDongGoiSscc;
 use App\Models\KhoLanh;
 use App\Models\LoNongSan;
 use App\Models\ThietBiIot;
+use App\Services\WarehouseAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -19,11 +20,13 @@ class InventoryController extends Controller
     public function index(Request $request): View
     {
         $warehouseFilter = $request->query('kho_lanh_id');
+        $assignedIds = WarehouseAccessService::ids($request->user());
+        WarehouseAccessService::checkFilter($warehouseFilter, $assignedIds);
         $search = trim($request->query('q', ''));
         $tab = $request->query('tab', 'lots');
 
         // Retrieve all warehouses with metrics
-        $warehouses = KhoLanh::with(['thietBiIot.latestReading'])
+        $warehouses = KhoLanh::with(['thietBiIot.latestReading'])->whereIn('kho_lanh_id', $assignedIds)
             ->orderBy('kho_lanh_id')
             ->get()
             ->map(function ($wh) {
@@ -52,7 +55,7 @@ class InventoryController extends Controller
 
         // 1. In-stock lots query
         $lotsQuery = LoNongSan::with(['sanPham', 'khoLanh', 'toChucNguon'])
-            ->whereNotNull('kho_lanh_id')
+            ->whereIn('kho_lanh_id', $assignedIds)
             ->whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO']);
 
         if ($warehouseFilter) {
@@ -68,7 +71,7 @@ class InventoryController extends Controller
 
         // 2. In-stock SSCC units query
         $ssccQuery = DonViDongGoiSscc::with(['khoLanh', 'chiTiet.loNongSan.sanPham'])
-            ->whereNotNull('kho_lanh_id')
+            ->whereIn('kho_lanh_id', $assignedIds)
             ->whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO']);
 
         if ($warehouseFilter) {
@@ -80,9 +83,9 @@ class InventoryController extends Controller
         $ssccUnits = $ssccQuery->orderByDesc('sscc_id')->paginate(15, ['*'], 'sscc_page')->withQueryString();
 
         // Summary counts
-        $totalWeight = LoNongSan::whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO'])->sum('so_luong');
-        $totalLots = LoNongSan::whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO'])->count();
-        $totalSscc = DonViDongGoiSscc::whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO'])->count();
+        $totalWeight = LoNongSan::whereIn('kho_lanh_id', $assignedIds)->whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO'])->sum('so_luong');
+        $totalLots = LoNongSan::whereIn('kho_lanh_id', $assignedIds)->whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO'])->count();
+        $totalSscc = DonViDongGoiSscc::whereIn('kho_lanh_id', $assignedIds)->whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO'])->count();
 
         return view('warehouse.inventory.index', [
             'warehouses' => $warehouses,
@@ -102,6 +105,7 @@ class InventoryController extends Controller
      */
     public function show(Request $request, int $id): View
     {
+        WarehouseAccessService::checkFilter($id, WarehouseAccessService::ids($request->user()));
         $search = trim((string) $request->query('q', ''));
         $itemType = $request->query('item_type', 'all');
         $status = $request->query('trang_thai', '');

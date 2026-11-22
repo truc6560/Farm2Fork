@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use App\Services\WarehouseAccessService;
+use App\Models\TaiKhoanHeThong;
+use App\Models\CanhBaoChuoiLanh;
 
 class DashboardController extends Controller
 {
@@ -38,7 +41,7 @@ class DashboardController extends Controller
             'NGUOI_SAN_XUAT' => $this->producerStats($accountId),
             'NV_SO_CHE_DONG_GOI' => $this->processingStats($orgId),
             'QC' => $this->qcStats(),
-            'NV_KHO_LANH' => $this->warehouseStats(),
+            'NV_KHO_LANH' => $this->warehouseStats($accountId),
             'TAI_XE' => $this->driverStats($accountId),
             'QUAN_LY_CHUOI' => $this->chainStats(),
             default => ['cards' => [], 'alerts' => []],
@@ -160,12 +163,13 @@ class DashboardController extends Controller
         ];
     }
 
-    private function warehouseStats(): array
+    private function warehouseStats(int $accountId): array
     {
-        $inStockLots = DB::table('lo_nong_san')->whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO'])->count();
-        $inStockSscc = DB::table('don_vi_dong_goi_sscc')->whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO'])->count();
-        $warehouses = DB::table('kho_lanh')->count();
-        $unhandled = DB::table('canh_bao_chuoi_lanh')->where('trang_thai', 'CHUA_XU_LY')->count();
+        $assignedIds = WarehouseAccessService::ids(TaiKhoanHeThong::findOrFail($accountId));
+        $inStockLots = DB::table('lo_nong_san')->whereIn('kho_lanh_id', $assignedIds)->whereIn('trang_thai', ['TRONG_KHO', 'LUU_KHO'])->count();
+        $inStockSscc = DB::table('don_vi_dong_goi_sscc')->whereIn('kho_lanh_id', $assignedIds)->whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO'])->count();
+        $warehouses = DB::table('kho_lanh')->whereIn('kho_lanh_id', $assignedIds)->count();
+        $unhandled = WarehouseAccessService::alerts(CanhBaoChuoiLanh::query(), $assignedIds)->where('trang_thai', 'CHUA_XU_LY')->count();
 
         $alerts = [];
         if ($unhandled > 0) {
@@ -176,7 +180,7 @@ class DashboardController extends Controller
             'cards' => [
                 $this->card('Lô nông sản lưu kho', $inStockLots, 'Đang bảo quản tại các kho'),
                 $this->card('Kiện hàng SSCC lưu kho', $inStockSscc, 'Thùng/Pallet sẵn sàng xuất'),
-                $this->card('Tổng số kho lạnh', $warehouses, 'Hệ thống kho bảo quản'),
+                $this->card('Tổng số kho lạnh', $warehouses, 'Kho được phân công'),
                 $this->card('Cảnh báo chuỗi lạnh', $unhandled, $unhandled > 0 ? 'Cần xử lý khẩn cấp' : 'Nhiệt độ ổn định'),
             ],
             'alerts' => $alerts,

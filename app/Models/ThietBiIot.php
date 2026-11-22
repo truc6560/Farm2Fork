@@ -34,6 +34,12 @@ class ThietBiIot extends Model
         'GPS_TRACKER' => 'Thiết bị định vị GPS & nhiệt độ',
     ];
 
+    public const TRANG_THAI_LABELS = [
+        'HOAT_DONG' => 'Hoạt động',
+        'BAO_TRI' => 'Bảo trì',
+        'NGUNG_HOAT_DONG' => 'Ngừng hoạt động',
+    ];
+
     public function khoLanh()
     {
         return $this->belongsTo(KhoLanh::class, 'kho_lanh_id', 'kho_lanh_id');

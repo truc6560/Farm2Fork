@@ -236,20 +236,6 @@
                 <p class="f2f-subtitle">Dữ liệu chuẩn hóa cách nhau 20 phút phục vụ đối soát và báo cáo minh bạch chuỗi cung ứng.</p>
             </div>
 
-            <div>
-                <label class="f2f-label" for="danh_gia_lo">Đánh giá tình trạng các kiện bị ảnh hưởng <span class="text-rose-600">*</span></label>
-                <select class="f2f-input" name="danh_gia_lo" id="danh_gia_lo" required>
-                    <option value="CON_DAT">Còn đạt – tiếp tục lưu kho / hành trình</option>
-                    <option value="CACH_LY">Cách ly – chờ người có thẩm quyền xử lý</option>
-                    <option value="KHONG_DAT">Không đạt – loại hoặc trả về</option>
-                </select>
-            </div>
-
-            <div>
-                <label class="f2f-label" for="ghi_chu_danh_gia">Căn cứ đánh giá / hướng xử lý</label>
-                <textarea class="f2f-input" name="ghi_chu_danh_gia" id="ghi_chu_danh_gia" rows="2"
-                          placeholder="Bắt buộc khi cách ly hoặc kết luận không đạt."></textarea>
-            </div>
             <span class="text-xs px-2.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
                 Chu kỳ 20 phút/lần
             </span>
@@ -312,7 +298,7 @@
 
 {{-- Modal 1: Resolve Alert Modal --}}
 <div id="resolveAlertModal" class="fixed inset-0 z-50 hidden bg-black/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4" style="max-height:90vh;overflow-y:auto">
         <div class="flex items-center justify-between border-b border-stone-200 pb-3">
             <h3 class="text-base font-bold text-stone-900">Ghi nhận Biện pháp Xử lý Cảnh báo Chuỗi Lạnh</h3>
             <button type="button" onclick="closeModal('resolveAlertModal')" class="text-stone-400 hover:text-stone-700 text-sm font-bold">
@@ -327,9 +313,19 @@
                 <input class="f2f-input font-bold bg-stone-100" type="text" id="alert_desc_display" disabled>
             </div>
             <div>
-                <span class="text-stone-400 block mb-0.5">Kết luận đối với lô/kiện:</span>
-                <div id="view_assessment" class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-stone-900 font-medium"></div>
-                <div id="view_assessment_note" class="mt-1 text-stone-600"></div>
+                <label class="f2f-label" for="danh_gia_lo">Kết luận đối với lô/kiện <span class="text-rose-600">*</span></label>
+                <select class="f2f-input" name="danh_gia_lo" id="danh_gia_lo" required onchange="updateAssessmentRequirement()">
+                    <option value="">Chọn kết luận sau khắc phục</option>
+                    <option value="CON_DAT">Còn đạt – tiếp tục lưu kho / hành trình</option>
+                    <option value="CACH_LY">Cách ly – chờ người có thẩm quyền xử lý</option>
+                    <option value="KHONG_DAT">Không đạt – loại hoặc trả về</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="f2f-label" for="ghi_chu_danh_gia">Căn cứ đánh giá / hướng xử lý</label>
+                <textarea class="f2f-input" name="ghi_chu_danh_gia" id="ghi_chu_danh_gia" rows="2"
+                          placeholder="Bắt buộc khi cách ly hoặc kết luận không đạt."></textarea>
             </div>
 
             <div>
@@ -362,7 +358,7 @@
 
 {{-- Modal 2: View Alert Resolution Modal --}}
 <div id="viewAlertModal" class="fixed inset-0 z-50 hidden bg-black/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4" style="max-height:90vh;overflow-y:auto">
         <div class="flex items-center justify-between border-b border-stone-200 pb-3">
             <h3 class="text-base font-bold text-stone-900">Chi tiết Biên bản Khắc phục Sự cố</h3>
             <button type="button" onclick="closeModal('viewAlertModal')" class="text-stone-400 hover:text-stone-700 text-sm font-bold">
@@ -371,6 +367,11 @@
         </div>
 
         <div class="space-y-3 text-xs">
+            <div>
+                <span class="text-stone-400 block mb-0.5">Kết luận đối với lô/kiện:</span>
+                <div id="view_assessment" class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-stone-900 font-medium"></div>
+                <div id="view_assessment_note" class="mt-1 text-stone-600"></div>
+            </div>
             <div>
                 <span class="text-stone-400 block mb-0.5">Hành động khắc phục:</span>
                 <div id="view_action" class="p-2.5 rounded-lg bg-stone-50 border border-stone-200 text-stone-800 leading-relaxed"></div>
@@ -396,9 +397,16 @@
 <script>
     function openResolveModal(alertId, alertLabel, warehouseName) {
         const form = document.getElementById('resolveAlertForm');
+        form.reset();
+        updateAssessmentRequirement();
         form.action = `/warehouse/monitoring/alerts/${alertId}/resolve`;
         document.getElementById('alert_desc_display').value = `${warehouseName} - ${alertLabel}`;
         document.getElementById('resolveAlertModal').classList.remove('hidden');
+    }
+
+    function updateAssessmentRequirement() {
+        const value = document.getElementById('danh_gia_lo').value;
+        document.getElementById('ghi_chu_danh_gia').required = value === 'CACH_LY' || value === 'KHONG_DAT';
     }
 
     function openViewModal(action, result, staff, time, assessment, assessmentNote) {

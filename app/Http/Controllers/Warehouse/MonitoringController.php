@@ -9,6 +9,7 @@ use App\Models\DuLieuCamBien;
 use App\Models\KhoLanh;
 use App\Models\ThietBiIot;
 use Carbon\Carbon;
+use App\Services\WarehouseAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +23,13 @@ class MonitoringController extends Controller
     public function index(Request $request): View
     {
         $warehouseFilter = $request->query('kho_lanh_id');
+        $assignedIds = WarehouseAccessService::ids($request->user());
+        WarehouseAccessService::checkFilter($warehouseFilter, $assignedIds);
         $alertStatus = $request->query('trang_thai_canh_bao', '');
 
         // 1. All cold storage sensors with their latest readings
         $sensorsQuery = ThietBiIot::with(['khoLanh', 'latestReading'])
-            ->whereNotNull('kho_lanh_id');
+            ->whereIn('kho_lanh_id', $assignedIds);
 
         if ($warehouseFilter) {
             $sensorsQuery->where('kho_lanh_id', $warehouseFilter);
@@ -56,7 +59,7 @@ class MonitoringController extends Controller
         });
 
         // 2. Cold Chain Alerts
-        $alertsQuery = CanhBaoChuoiLanh::with(['thietBi.khoLanh', 'thietBi.phuongTien', 'nguoiXuLy']);
+        $alertsQuery = WarehouseAccessService::alerts(CanhBaoChuoiLanh::with(['thietBi.khoLanh', 'thietBi.phuongTien', 'nguoiXuLy']), $assignedIds);
 
         if ($alertStatus !== '') {
             $alertsQuery->where('trang_thai', $alertStatus);
@@ -94,12 +97,12 @@ class MonitoringController extends Controller
         }
 
         // Summary statistics
-        $unhandledAlertsCount = CanhBaoChuoiLanh::where('trang_thai', 'CHUA_XU_LY')->count();
-        $resolvedAlertsCount = CanhBaoChuoiLanh::where('trang_thai', 'DA_XU_LY')->count();
+        $unhandledAlertsCount = WarehouseAccessService::alerts(CanhBaoChuoiLanh::query(), $assignedIds)->where('trang_thai', 'CHUA_XU_LY')->count();
+        $resolvedAlertsCount = WarehouseAccessService::alerts(CanhBaoChuoiLanh::query(), $assignedIds)->where('trang_thai', 'DA_XU_LY')->count();
         $totalSensorsCount = $sensors->count();
         $activeSensorsCount = $sensors->where('trang_thai', 'HOAT_DONG')->count();
 
-        $warehouses = KhoLanh::orderBy('kho_lanh_id')->get();
+        $warehouses = KhoLanh::whereIn('kho_lanh_id', $assignedIds)->orderBy('kho_lanh_id')->get();
 
         return view('warehouse.monitoring.index', [
             'sensors' => $sensors,
@@ -122,6 +125,7 @@ class MonitoringController extends Controller
     {
         $alert = CanhBaoChuoiLanh::with(['thietBi', 'donViSscc.chiTiet.loNongSan'])->findOrFail($id);
         $user = $request->user();
+        abort_unless(WarehouseAccessService::alerts(CanhBaoChuoiLanh::query(), WarehouseAccessService::ids($user))->whereKey($id)->exists(), 403, 'Cảnh báo không thuộc phạm vi kho phụ trách.');
 
         // Kiểm tra phân quyền: nếu có kho_lanh_id thì NV_KHO_LANH phải được phân công vào kho đó
         if ($alert->thietBi?->kho_lanh_id && $user->vaiTro?->ma_vai_tro === 'NV_KHO_LANH') {

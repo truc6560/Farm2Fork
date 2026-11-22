@@ -163,8 +163,8 @@ class TripController extends Controller
         if (!$sensor || $sensor->trang_thai !== 'HOAT_DONG' || !$sensor->latestReading) {
             return back()->withErrors(['trip' => 'Xe chưa có cảm biến IoT hoạt động hoặc chưa có số đo nhiệt độ/độ ẩm.']);
         }
-        if ($sensor->latestReading->thoi_gian_do?->lt(now()->subMinutes(60))) {
-            return back()->withErrors(['trip' => 'Số đo IoT của xe đã quá 60 phút. Cần đồng bộ cảm biến trước khi khởi hành.']);
+        if ($sensor->latestReading->thoi_gian_do?->lt(now()->subHours(3))) {
+            return back()->withErrors(['trip' => 'Số đo IoT của xe đã quá 3 tiếng. Cần đồng bộ cảm biến trước khi khởi hành.']);
         }
         if (CanhBaoChuoiLanh::where('thiet_bi_id', $sensor->thiet_bi_id)
             ->whereIn('trang_thai', ['CHUA_XU_LY', 'DANG_XU_LY'])->exists()) {

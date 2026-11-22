@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use App\Services\WarehouseAccessService;
 
 class OperationController extends Controller
 {
@@ -41,9 +42,7 @@ class OperationController extends Controller
             ->get();
         $assignedWarehouseIds = $warehouses->pluck('kho_lanh_id')->map(fn ($id) => (int) $id);
 
-        if ($warehouseId && !$assignedWarehouseIds->contains((int) $warehouseId)) {
-            $warehouseId = null;
-        }
+        WarehouseAccessService::checkFilter($warehouseId, $assignedWarehouseIds->all());
 
         // Active transport trips for outbound dispatch
         $activeTrips = DB::table('chuyen_van_chuyen as c')
@@ -79,6 +78,12 @@ class OperationController extends Controller
 
         $pendingSsccQuery = DonViDongGoiSscc::with(['khoLanh', 'chiTiet.loNongSan.sanPham'])
             ->where('trang_thai', 'DA_DONG_GOI')
+            ->where(function ($scope) use ($assignedWarehouseIds, $warehouseId) {
+                $scope->whereIn('kho_lanh_id', $warehouseId ? [(int) $warehouseId] : $assignedWarehouseIds->all());
+                if ($assignedWarehouseIds->isNotEmpty()) {
+                    $scope->orWhereNull('kho_lanh_id');
+                }
+            })
             ->whereHas('chiTiet')
             ->whereDoesntHave('chiTiet.loNongSan', fn ($lot) => $lot->where('trang_thai', '!=', 'DAT_KIEM_DINH'))
             ->whereHas('chiTiet.loNongSan.phieuKiemDinh', function ($inspection) {
@@ -129,6 +134,7 @@ class OperationController extends Controller
         // 3. Recent Operation Logs
         $recentLogsQuery = DB::table('lich_su_trang_thai_lo as ls')
             ->join('lo_nong_san as l', 'ls.lo_nong_san_id', '=', 'l.lo_nong_san_id')
+            ->whereIn('l.kho_lanh_id', $warehouseId ? [(int) $warehouseId] : $assignedWarehouseIds->all())
             ->leftJoin('tai_khoan_he_thong as tk', 'ls.tai_khoan_id', '=', 'tk.tai_khoan_id')
             ->leftJoin('danh_muc_san_pham as sp', 'l.san_pham_id', '=', 'sp.san_pham_id')
             ->whereIn('ls.trang_thai_moi', ['TRONG_KHO', 'LUU_KHO', 'DANG_VAN_CHUYEN', 'DA_NHAP_KHO'])
@@ -260,7 +266,9 @@ class OperationController extends Controller
 
         if ($validated['selection_mode'] === 'all_filtered') {
             $search = trim($validated['q'] ?? '');
+            $assignedIds = WarehouseAccessService::ids($request->user());
             $ssccQuery = DonViDongGoiSscc::where('trang_thai', 'DA_DONG_GOI')
+                ->where(fn ($scope) => $scope->whereIn('kho_lanh_id', $assignedIds)->orWhereNull('kho_lanh_id'))
                 ->whereHas('chiTiet')
                 ->whereDoesntHave('chiTiet.loNongSan', fn ($lot) => $lot->where('trang_thai', '!=', 'DAT_KIEM_DINH'));
             if ($search !== '') {
@@ -332,7 +340,6 @@ class OperationController extends Controller
             'chuyen_id' => ['required', 'integer', 'exists:chuyen_van_chuyen,chuyen_id'],
             'to_chuc_nhan_id' => ['required', 'exists:to_chuc,to_chuc_id'],
             'dia_chi_giao' => ['required', 'string', 'max:255'],
-            'nhiet_do_luc_xuat' => ['required', 'numeric', 'min:-50', 'max:80'],
             'ghi_chu' => ['nullable', 'string', 'max:500'],
         ]);
         $id = app(\App\Services\TraceabilityHandoffService::class)->dispatch($validated['id'], $validated, $request->user());
@@ -349,14 +356,15 @@ class OperationController extends Controller
             'chuyen_id' => ['required', 'integer', 'exists:chuyen_van_chuyen,chuyen_id'],
             'to_chuc_nhan_id' => ['required', 'exists:to_chuc,to_chuc_id'],
             'dia_chi_giao' => ['required', 'string', 'max:255'],
-            'nhiet_do_luc_xuat' => ['required', 'numeric', 'min:-50', 'max:80'],
             'ghi_chu' => ['nullable', 'string', 'max:500'],
             'q' => ['nullable', 'string', 'max:100'],
             'filter_kho_lanh_id' => ['nullable', 'integer', 'exists:kho_lanh,kho_lanh_id'],
         ]);
 
         if ($validated['selection_mode'] === 'all_filtered') {
-            $query = DonViDongGoiSscc::whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO']);
+            $assignedIds = WarehouseAccessService::ids($request->user());
+            WarehouseAccessService::checkFilter($validated['filter_kho_lanh_id'] ?? null, $assignedIds);
+            $query = DonViDongGoiSscc::whereIn('kho_lanh_id', $assignedIds)->whereIn('trang_thai', ['TRONG_KHO', 'DA_NHAP_KHO']);
             if (!empty($validated['filter_kho_lanh_id'])) {
                 $query->where('kho_lanh_id', $validated['filter_kho_lanh_id']);
             }
@@ -403,6 +411,7 @@ class OperationController extends Controller
 
     private function ensureSsccPassedOutboundQc(DonViDongGoiSscc $sscc): void
     {
+        WarehouseAccessService::checkFilter($sscc->kho_lanh_id, WarehouseAccessService::ids(auth()->user()));
         if (!app(\App\Services\Gs1Service::class)->validateSscc($sscc->ma_sscc)['valid']) {
             throw ValidationException::withMessages([
                 'items' => "Mã SSCC {$sscc->ma_sscc} không hợp lệ. Vui lòng đối chiếu và cập nhật nhãn trước khi quét lại.",

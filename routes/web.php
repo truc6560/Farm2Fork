@@ -141,6 +141,7 @@ Route::middleware(['auth', 'active.account'])->group(function () {
                 Route::get('/{id}/edit', [WarehouseController::class, 'edit'])->name('edit');
                 Route::put('/{id}', [WarehouseController::class, 'update'])->name('update');
                 Route::post('/{id}', [WarehouseController::class, 'update'])->name('update.post');
+                Route::patch('/{id}/sensors/{sensorId}/status', [WarehouseController::class, 'updateSensorStatus'])->name('sensors.status');
             });
 
         Route::prefix('producer')
